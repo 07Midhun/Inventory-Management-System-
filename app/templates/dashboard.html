@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Cloud Inventory{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <h1>📊 Dashboard</h1>
+        <p>Overview of your inventory management system</p>
+    </div>
+    
+    <div id="loading" class="loading">Loading dashboard data...</div>
+    
+    <div id="dashboardContent" style="display: none;">
+        <!-- Stats Cards -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-icon">📦</div>
+                <div class="stat-info">
+                    <h3 id="totalProducts">0</h3>
+                    <p>Total Products</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">🏢</div>
+                <div class="stat-info">
+                    <h3 id="totalWarehouses">0</h3>
+                    <p>Warehouses</p>
+                </div>
+            </div>
+            <div class="stat-card warning">
+                <div class="stat-icon">⚠️</div>
+                <div class="stat-info">
+                    <h3 id="lowStockCount">0</h3>
+                    <p>Low Stock Items</p>
+                </div>
+            </div>
+            <div class="stat-card danger">
+                <div class="stat-icon">❌</div>
+                <div class="stat-info">
+                    <h3 id="outOfStockCount">0</h3>
+                    <p>Out of Stock</p>
+                </div>
+            </div>
+            <div class="stat-card success">
+                <div class="stat-icon">💰</div>
+                <div class="stat-info">
+                    <h3 id="totalStockValue">$0.00</h3>
+                    <p>Total Stock Value</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Recent Movements -->
+        <div class="section">
+            <h2>Recent Stock Movements</h2>
+            <div class="table-container">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Warehouse</th>
+                            <th>Type</th>
+                            <th>Quantity</th>
+                            <th>Date</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recentMovementsTable">
+                        <tr><td colspan="5">No recent movements</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    async function loadDashboard() {
+        try {
+            const response = await apiRequest('/api/reports/dashboard');
+            if (!response) return;
+            
+            const data = await response.json();
+            
+            document.getElementById('totalProducts').textContent = data.total_products;
+            document.getElementById('totalWarehouses').textContent = data.total_warehouses;
+            document.getElementById('lowStockCount').textContent = data.low_stock_count;
+            document.getElementById('outOfStockCount').textContent = data.out_of_stock_count;
+            document.getElementById('totalStockValue').textContent = '$' + data.total_stock_value.toFixed(2);
+            
+            // Recent movements
+            const movementsTable = document.getElementById('recentMovementsTable');
+            if (data.recent_movements && data.recent_movements.length > 0) {
+                movementsTable.innerHTML = data.recent_movements.map(m => `
+                    <tr>
+                        <td>${m.product_name || 'N/A'}</td>
+                        <td>${m.warehouse_name || 'N/A'}</td>
+                        <td><span class="badge badge-${m.movement_type}">${m.movement_type}</span></td>
+                        <td>${m.quantity}</td>
+                        <td>${new Date(m.created_at).toLocaleString()}</td>
+                    </tr>
+                `).join('');
+            } else {
+                movementsTable.innerHTML = '<tr><td colspan="5">No recent movements</td></tr>';
+            }
+            
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('dashboardContent').style.display = 'block';
+        } catch (error) {
+            console.error('Error loading dashboard:', error);
+            document.getElementById('loading').textContent = 'Error loading dashboard data';
+        }
+    }
+    
+    loadDashboard();
+</script>
+{% endblock %}
+

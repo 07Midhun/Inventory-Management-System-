@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+
+{% block title %}Reports - Cloud Inventory{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <h1>📊 Reports</h1>
+    </div>
+    
+    <div class="tabs">
+        <button class="tab-btn active" onclick="showTab('lowStock')">Low Stock</button>
+        <button class="tab-btn" onclick="showTab('stockValue')">Stock Value</button>
+        <button class="tab-btn" onclick="showTab('alerts')">Alerts</button>
+    </div>
+    
+    <!-- Low Stock Tab -->
+    <div id="lowStockTab" class="tab-content">
+        <h2>Low Stock Report</h2>
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>SKU</th>
+                        <th>Product Name</th>
+                        <th>Warehouse</th>
+                        <th>Current Quantity</th>
+                        <th>Threshold</th>
+                        <th>Unit Price</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="lowStockTableBody">
+                    <tr><td colspan="7">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Stock Value Tab -->
+    <div id="stockValueTab" class="tab-content" style="display: none;">
+        <h2>Stock Value Report</h2>
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>SKU</th>
+                        <th>Product Name</th>
+                        <th>Warehouse</th>
+                        <th>Quantity</th>
+                        <th>Unit Price</th>
+                        <th>Total Value</th>
+                    </tr>
+                </thead>
+                <tbody id="stockValueTableBody">
+                    <tr><td colspan="6">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Alerts Tab -->
+    <div id="alertsTab" class="tab-content" style="display: none;">
+        <h2>System Alerts</h2>
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Product</th>
+                        <th>Warehouse</th>
+                        <th>Alert Type</th>
+                        <th>Message</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="alertsTableBody">
+                    <tr><td colspan="7">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    function showTab(tabName) {
+        document.querySelectorAll('.tab-content').forEach(tab => tab.style.display = 'none');
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        
+        document.getElementById(tabName + 'Tab').style.display = 'block';
+        event.target.classList.add('active');
+        
+        if (tabName === 'lowStock') loadLowStockReport();
+        if (tabName === 'stockValue') loadStockValueReport();
+        if (tabName === 'alerts') loadAlerts();
+    }
+    
+    async function loadLowStockReport() {
+        const response = await apiRequest('/api/reports/low-stock');
+        if (response) {
+            const data = await response.json();
+            const tbody = document.getElementById('lowStockTableBody');
+            
+            if (data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7">No low stock items found</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = data.map(item => `
+                <tr>
+                    <td>${item.sku}</td>
+                    <td>${item.product_name}</td>
+                    <td>${item.warehouse_name || 'N/A'}</td>
+                    <td>${item.current_quantity}</td>
+                    <td>${item.low_stock_threshold}</td>
+                    <td>$${parseFloat(item.unit_price).toFixed(2)}</td>
+                    <td><span class="badge badge-${item.current_quantity === 0 ? 'danger' : 'warning'}">${item.current_quantity === 0 ? 'Out of Stock' : 'Low Stock'}</span></td>
+                </tr>
+            `).join('');
+        }
+    }
+    
+    async function loadStockValueReport() {
+        const response = await apiRequest('/api/reports/stock-value');
+        if (response) {
+            const data = await response.json();
+            const tbody = document.getElementById('stockValueTableBody');
+            
+            if (data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6">No data available</td></tr>';
+                return;
+            }
+            
+            const totalValue = data.reduce((sum, item) => sum + parseFloat(item.total_value), 0);
+            tbody.innerHTML = data.map(item => `
+                <tr>
+                    <td>${item.sku}</td>
+                    <td>${item.product_name}</td>
+                    <td>${item.warehouse_name || 'N/A'}</td>
+                    <td>${item.quantity}</td>
+                    <td>$${parseFloat(item.unit_price).toFixed(2)}</td>
+                    <td>$${parseFloat(item.total_value).toFixed(2)}</td>
+                </tr>
+            `).join('');
+            
+            tbody.innerHTML += `<tr class="total-row"><td colspan="5"><strong>Total Stock Value:</strong></td><td><strong>$${totalValue.toFixed(2)}</strong></td></tr>`;
+        }
+    }
+    
+    async function loadAlerts() {
+        const response = await apiRequest('/api/inventory/alerts?is_read=false');
+        if (response) {
+            const data = await response.json();
+            const tbody = document.getElementById('alertsTableBody');
+            
+            if (data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7">No unread alerts</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = data.map(alert => `
+                <tr>
+                    <td>${new Date(alert.created_at).toLocaleString()}</td>
+                    <td>${alert.product_name || 'N/A'}</td>
+                    <td>${alert.warehouse_name || 'N/A'}</td>
+                    <td><span class="badge badge-${alert.alert_type}">${alert.alert_type}</span></td>
+                    <td>${alert.message}</td>
+                    <td><span class="badge badge-${alert.is_read ? 'success' : 'warning'}">${alert.is_read ? 'Read' : 'Unread'}</span></td>
+                    <td>
+                        ${!alert.is_read ? `<button class="btn btn-sm" onclick="markAlertRead(${alert.id})">Mark Read</button>` : '-'}
+                    </td>
+                </tr>
+            `).join('');
+        }
+    }
+    
+    async function markAlertRead(alertId) {
+        const response = await apiRequest(`/api/inventory/alerts/${alertId}/read`, { method: 'PATCH' });
+        if (response && response.ok) {
+            loadAlerts();
+        }
+    }
+    
+    loadLowStockReport();
+</script>
+{% endblock %}
+

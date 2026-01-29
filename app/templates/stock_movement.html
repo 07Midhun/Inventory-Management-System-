@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}Stock Movement - Cloud Inventory{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <h1>📥 Stock Movement</h1>
+    </div>
+    
+    <div class="section">
+        <h2>Record Stock Movement</h2>
+        <form id="movementForm" class="form-card">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Product *</label>
+                    <select id="productId" required>
+                        <option value="">Select Product</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Warehouse *</label>
+                    <select id="warehouseId" required>
+                        <option value="">Select Warehouse</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Movement Type *</label>
+                    <select id="movementType" required>
+                        <option value="">Select Type</option>
+                        <option value="inbound">Inbound</option>
+                        <option value="outbound">Outbound</option>
+                        <option value="adjustment">Adjustment</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Quantity *</label>
+                    <input type="number" id="quantity" required min="1">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Reference Number</label>
+                <input type="text" id="referenceNumber" placeholder="PO-123, SO-456, etc.">
+            </div>
+            <div class="form-group">
+                <label>Notes</label>
+                <textarea id="notes" rows="3"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Record Movement</button>
+        </form>
+    </div>
+    
+    <div class="section">
+        <h2>Movement History</h2>
+        <div class="filters">
+            <select id="filterProduct" onchange="loadMovements()">
+                <option value="">All Products</option>
+            </select>
+            <select id="filterWarehouse" onchange="loadMovements()">
+                <option value="">All Warehouses</option>
+            </select>
+            <select id="filterType" onchange="loadMovements()">
+                <option value="">All Types</option>
+                <option value="inbound">Inbound</option>
+                <option value="outbound">Outbound</option>
+                <option value="adjustment">Adjustment</option>
+            </select>
+        </div>
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Product</th>
+                        <th>Warehouse</th>
+                        <th>Type</th>
+                        <th>Quantity</th>
+                        <th>Reference</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+                <tbody id="movementsTableBody">
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    async function loadProducts() {
+        const response = await apiRequest('/api/products');
+        if (response) {
+            const products = await response.json();
+            const select1 = document.getElementById('productId');
+            const select2 = document.getElementById('filterProduct');
+            
+            products.forEach(p => {
+                select1.innerHTML += `<option value="${p.id}">${p.name} (${p.sku})</option>`;
+                select2.innerHTML += `<option value="${p.id}">${p.name} (${p.sku})</option>`;
+            });
+        }
+    }
+    
+    async function loadWarehouses() {
+        const response = await apiRequest('/api/products/warehouses');
+        if (response) {
+            const warehouses = await response.json();
+            const select1 = document.getElementById('warehouseId');
+            const select2 = document.getElementById('filterWarehouse');
+            
+            warehouses.forEach(w => {
+                select1.innerHTML += `<option value="${w.id}">${w.name}</option>`;
+                select2.innerHTML += `<option value="${w.id}">${w.name}</option>`;
+            });
+        }
+    }
+    
+    async function loadMovements() {
+        const productId = document.getElementById('filterProduct').value;
+        const warehouseId = document.getElementById('filterWarehouse').value;
+        const movementType = document.getElementById('filterType').value;
+        
+        let url = '/api/inventory/movements?limit=100';
+        if (productId) url += `&product_id=${productId}`;
+        if (warehouseId) url += `&warehouse_id=${warehouseId}`;
+        if (movementType) url += `&movement_type=${movementType}`;
+        
+        const response = await apiRequest(url);
+        if (response) {
+            const movements = await response.json();
+            const tbody = document.getElementById('movementsTableBody');
+            
+            if (movements.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7">No movements found</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = movements.map(m => `
+                <tr>
+                    <td>${new Date(m.created_at).toLocaleString()}</td>
+                    <td>Product ID: ${m.product_id}</td>
+                    <td>Warehouse ID: ${m.warehouse_id}</td>
+                    <td><span class="badge badge-${m.movement_type}">${m.movement_type}</span></td>
+                    <td>${m.quantity}</td>
+                    <td>${m.reference_number || '-'}</td>
+                    <td>${m.notes || '-'}</td>
+                </tr>
+            `).join('');
+        }
+    }
+    
+    document.getElementById('movementForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const movementData = {
+            product_id: parseInt(document.getElementById('productId').value),
+            warehouse_id: parseInt(document.getElementById('warehouseId').value),
+            movement_type: document.getElementById('movementType').value,
+            quantity: parseInt(document.getElementById('quantity').value),
+            reference_number: document.getElementById('referenceNumber').value || null,
+            notes: document.getElementById('notes').value || null
+        };
+        
+        try {
+            const response = await apiRequest('/api/inventory/movements', {
+                method: 'POST',
+                body: JSON.stringify(movementData)
+            });
+            
+            if (response && response.ok) {
+                alert('Stock movement recorded successfully!');
+                document.getElementById('movementForm').reset();
+                loadMovements();
+            } else {
+                const error = await response.json();
+                alert(error.detail || 'Error recording movement');
+            }
+        } catch (error) {
+            alert('Error recording movement');
+        }
+    });
+    
+    loadProducts();
+    loadWarehouses();
+    loadMovements();
+</script>
+{% endblock %}
+

@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+
+{% block title %}Products - Cloud Inventory{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <h1>📦 Products</h1>
+        <div class="header-actions">
+            <button class="btn btn-primary" onclick="showAddProductModal()">+ Add Product</button>
+        </div>
+    </div>
+    
+    <div class="filters">
+        <input type="text" id="searchInput" placeholder="Search by name or SKU..." onkeyup="filterProducts()">
+        <select id="categoryFilter" onchange="filterProducts()">
+            <option value="">All Categories</option>
+        </select>
+    </div>
+    
+    <div id="loading" class="loading">Loading products...</div>
+    
+    <div class="table-container">
+        <table class="data-table" id="productsTable" style="display: none;">
+            <thead>
+                <tr>
+                    <th>SKU</th>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Supplier</th>
+                    <th>Price</th>
+                    <th>Low Stock Threshold</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="productsTableBody">
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Add/Edit Product Modal -->
+<div id="productModal" class="modal" style="display: none;">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 id="modalTitle">Add Product</h2>
+            <span class="close" onclick="closeModal()">&times;</span>
+        </div>
+        <form id="productForm" class="modal-body">
+            <input type="hidden" id="productId">
+            <div class="form-group">
+                <label>SKU *</label>
+                <input type="text" id="sku" required>
+            </div>
+            <div class="form-group">
+                <label>Product Name *</label>
+                <input type="text" id="name" required>
+            </div>
+            <div class="form-group">
+                <label>Description</label>
+                <textarea id="description"></textarea>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Category</label>
+                    <select id="categoryId">
+                        <option value="">None</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Supplier</label>
+                    <select id="supplierId">
+                        <option value="">None</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Unit Price *</label>
+                    <input type="number" id="unitPrice" step="0.01" required>
+                </div>
+                <div class="form-group">
+                    <label>Low Stock Threshold</label>
+                    <input type="number" id="lowStockThreshold" value="10">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Product</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    let products = [];
+    let categories = [];
+    let suppliers = [];
+    
+    async function loadCategories() {
+        const response = await apiRequest('/api/products/categories');
+        if (response) {
+            categories = await response.json();
+            const select = document.getElementById('categoryFilter');
+            const modalSelect = document.getElementById('categoryId');
+            categories.forEach(cat => {
+                select.innerHTML += `<option value="${cat.id}">${cat.name}</option>`;
+                modalSelect.innerHTML += `<option value="${cat.id}">${cat.name}</option>`;
+            });
+        }
+    }
+    
+    async function loadSuppliers() {
+        const response = await apiRequest('/api/products/suppliers');
+        if (response) {
+            suppliers = await response.json();
+            const select = document.getElementById('supplierId');
+            suppliers.forEach(supp => {
+                select.innerHTML += `<option value="${supp.id}">${supp.name}</option>`;
+            });
+        }
+    }
+    
+    async function loadProducts() {
+        try {
+            const response = await apiRequest('/api/products');
+            if (!response) return;
+            
+            products = await response.json();
+            renderProducts(products);
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('productsTable').style.display = 'table';
+        } catch (error) {
+            console.error('Error loading products:', error);
+        }
+    }
+    
+    function renderProducts(productsToRender) {
+        const tbody = document.getElementById('productsTableBody');
+        tbody.innerHTML = productsToRender.map(p => `
+            <tr>
+                <td>${p.sku}</td>
+                <td>${p.name}</td>
+                <td>${categories.find(c => c.id === p.category_id)?.name || 'N/A'}</td>
+                <td>${suppliers.find(s => s.id === p.supplier_id)?.name || 'N/A'}</td>
+                <td>$${parseFloat(p.unit_price).toFixed(2)}</td>
+                <td>${p.low_stock_threshold}</td>
+                <td>
+                    <button class="btn btn-sm" onclick="editProduct(${p.id})">Edit</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteProduct(${p.id})">Delete</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+    
+    function filterProducts() {
+        const search = document.getElementById('searchInput').value.toLowerCase();
+        const categoryId = document.getElementById('categoryFilter').value;
+        
+        let filtered = products.filter(p => {
+            const matchSearch = !search || p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search);
+            const matchCategory = !categoryId || p.category_id == categoryId;
+            return matchSearch && matchCategory;
+        });
+        
+        renderProducts(filtered);
+    }
+    
+    function showAddProductModal() {
+        document.getElementById('modalTitle').textContent = 'Add Product';
+        document.getElementById('productForm').reset();
+        document.getElementById('productId').value = '';
+        document.getElementById('productModal').style.display = 'block';
+    }
+    
+    function editProduct(id) {
+        const product = products.find(p => p.id === id);
+        if (!product) return;
+        
+        document.getElementById('modalTitle').textContent = 'Edit Product';
+        document.getElementById('productId').value = product.id;
+        document.getElementById('sku').value = product.sku;
+        document.getElementById('sku').disabled = true;
+        document.getElementById('name').value = product.name;
+        document.getElementById('description').value = product.description || '';
+        document.getElementById('categoryId').value = product.category_id || '';
+        document.getElementById('supplierId').value = product.supplier_id || '';
+        document.getElementById('unitPrice').value = product.unit_price;
+        document.getElementById('lowStockThreshold').value = product.low_stock_threshold;
+        document.getElementById('productModal').style.display = 'block';
+    }
+    
+    function closeModal() {
+        document.getElementById('productModal').style.display = 'none';
+        document.getElementById('sku').disabled = false;
+    }
+    
+    async function deleteProduct(id) {
+        if (!confirm('Are you sure you want to delete this product?')) return;
+        
+        const response = await apiRequest(`/api/products/${id}`, { method: 'DELETE' });
+        if (response && response.ok) {
+            loadProducts();
+        }
+    }
+    
+    document.getElementById('productForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const productId = document.getElementById('productId').value;
+        const productData = {
+            sku: document.getElementById('sku').value,
+            name: document.getElementById('name').value,
+            description: document.getElementById('description').value,
+            category_id: document.getElementById('categoryId').value || null,
+            supplier_id: document.getElementById('supplierId').value || null,
+            unit_price: parseFloat(document.getElementById('unitPrice').value),
+            low_stock_threshold: parseInt(document.getElementById('lowStockThreshold').value) || 10
+        };
+        
+        try {
+            let response;
+            if (productId) {
+                response = await apiRequest(`/api/products/${productId}`, {
+                    method: 'PUT',
+                    body: JSON.stringify(productData)
+                });
+            } else {
+                response = await apiRequest('/api/products', {
+                    method: 'POST',
+                    body: JSON.stringify(productData)
+                });
+            }
+            
+            if (response && response.ok) {
+                closeModal();
+                loadProducts();
+            } else {
+                const error = await response.json();
+                alert(error.detail || 'Error saving product');
+            }
+        } catch (error) {
+            alert('Error saving product');
+        }
+    });
+    
+    // Load data on page load
+    loadCategories();
+    loadSuppliers();
+    loadProducts();
+</script>
+{% endblock %}
+
